@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f6e56">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Spolujízda">
+  <title>Spolujízda</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <style>body { padding-bottom: env(safe-area-inset-bottom); }</style>
+</head>
+<body>
+  <main id="ride-root"></main>
+  <dialog id="dlg"></dialog>
+  <div class="toast" id="toast" role="status" style="bottom:24px"></div>
+  <script type="module">
+    import { mountRide } from './js/ride.js';
+    const root = document.getElementById('ride-root');
+    mountRide(root);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.getElementById('dlg').open) mountRide(root); });
+  </script>
+</body>
+</html>

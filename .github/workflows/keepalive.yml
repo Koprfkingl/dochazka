@@ -1,0 +1,42 @@
+# Udržuje bezplatný projekt Supabase vzhůru (uspává se po 7 dnech bez aktivity).
+# GitHub zároveň vypíná plánované workflow v repu bez aktivity 60 dní,
+# proto sem workflow jednou za ~40 dní zapíše malý commit.
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '17 4 * * *'   # každý den ve 4:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping databáze
+        run: |
+          URL=$(grep -oP "SUPABASE_URL = '\K[^']+" <(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/js/config.js"))
+          KEY=$(grep -oP "SUPABASE_KEY = '\K[^']+" <(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/js/config.js"))
+          for i in 1 2 3; do
+            if curl -fsS -X POST "$URL/rest/v1/rpc/keepalive" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'; then
+              echo; echo "OK"; exit 0
+            fi
+            sleep 20
+          done
+          echo "Supabase neodpovídá – projekt je možná uspaný (Supabase → Resume project)." >&2
+          exit 1
+
+      - uses: actions/checkout@v4
+      - name: Udržet repo aktivní
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 40 * 86400 )) ]; then
+            date -u +%FT%TZ > .github/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "keepalive"
+            git push
+          fi

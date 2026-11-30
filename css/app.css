@@ -117,3 +117,23 @@ dialog h2 { margin-top: 0; }
   opacity: 0; transition: opacity .2s; pointer-events: none;
 }
 .toast.show { opacity: 1; }
+
+/* ---------- spolujízda ---------- */
+.seg-ctl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--line); padding: 3px; border-radius: 12px; margin-bottom: 14px; }
+.seg-ctl button { border: none; background: none; min-height: 38px; padding: 6px 4px; font-size: 14px; color: var(--muted); border-radius: 9px; }
+.seg-ctl button.on { background: var(--card); color: var(--text); font-weight: 600; }
+.ride-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ride-price { font-weight: 600; white-space: nowrap; }
+.ride.cancelled { opacity: .6; }
+.ride .btnrow { margin-top: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.chip.drv { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+.chip.me { font-weight: 700; border-color: var(--accent); }
+.chip.empty { color: var(--muted); border-style: dashed; background: none; }
+button.mini { min-height: 32px; padding: 4px 10px; font-size: 13px; margin-left: 6px; }
+.row.mine { font-weight: 600; }
+.passlist { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 2px 10px; margin: 4px 0 8px; }
+.passlist .check { border-bottom: 1px solid var(--line); }
+.passlist .check:last-child { border-bottom: none; }
+fieldset[disabled] { opacity: .7; }

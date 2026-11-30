@@ -6,7 +6,7 @@ import { holidayName } from './holidays.js';
 import { firstRecordDate } from './calc.js';
 import { state, save, getDay, setDay, exportJson, importJson } from './store.js';
 
-window.APP_VERSION = '1.0.0';
+window.APP_VERSION = '1.1.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -383,15 +383,12 @@ function exportCsv(y, m) {
   download(`dochazka-${y}-${String(m + 1).padStart(2, '0')}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
-// ---------------- Spolujízda (zatím) ----------------
+// ---------------- Spolujízda ----------------
 
 function renderRide() {
-  $('#view-ride').innerHTML = `
-    <h1>Spolujízda</h1>
-    <div class="card">
-      <p style="margin-top:0">Sdílená spolujízda s přihlášením se právě připravuje.</p>
-      <p class="muted small" style="margin-bottom:0">Pool lidí a aut, týden neděle tam / pátek zpět, plánování dopředu a vyúčtování dluhů.</p>
-    </div>`;
+  import('./ride.js')
+    .then((m) => m.mountRide($('#view-ride')))
+    .catch((e) => { $('#view-ride').innerHTML = `<h1>Spolujízda</h1><div class="banner">${esc(e.message)}</div>`; });
 }
 
 // ---------------- Nastavení ----------------
@@ -500,7 +497,7 @@ document.querySelectorAll('nav.tabs button').forEach((b) => { b.onclick = () => 
 
 // obnovovat běžící čas
 setInterval(() => { if (currentView === 'today' && !$('#dlg').open) renderToday(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#dlg').open) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#dlg').open && currentView !== 'ride') render(); });
 
 show('today');
 

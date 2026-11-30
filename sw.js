@@ -1,8 +1,9 @@
 // Service worker: síť první, při výpadku cache (aplikace funguje offline)
-const CACHE = 'dochazka-v1';
+const CACHE = 'dochazka-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/calc.js', 'js/dates.js', 'js/holidays.js', 'js/store.js',
+  'js/config.js', 'js/ride.js', 'js/ride-api.js', 'js/ride-calc.js', 'vendor/supabase.js', 'spolujizda.html',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
