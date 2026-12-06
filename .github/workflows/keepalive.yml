@@ -20,9 +20,13 @@ jobs:
           URL=$(grep -oP "SUPABASE_URL = '\K[^']+" <(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/js/config.js"))
           KEY=$(grep -oP "SUPABASE_KEY = '\K[^']+" <(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/js/config.js"))
           for i in 1 2 3; do
-            if curl -fsS -X POST "$URL/rest/v1/rpc/keepalive" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'; then
-              echo; echo "OK"; exit 0
+            code=$(curl -sS -o /tmp/out -w '%{http_code}' -X POST "$URL/rest/v1/rpc/keepalive" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' || echo 000)
+            if [ "$code" = "200" ]; then echo "OK $(cat /tmp/out)"; exit 0; fi
+            if [ "$code" = "404" ]; then
+              echo "::notice::Databáze ještě nemá schéma (spusť supabase/schema.sql). Ping přeskočen."
+              exit 0
             fi
+            echo "Pokus $i: HTTP $code"
             sleep 20
           done
           echo "Supabase neodpovídá – projekt je možná uspaný (Supabase → Resume project)." >&2

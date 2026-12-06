@@ -89,3 +89,31 @@ test('běžící dnešek se do salda nepočítá, chybějící dny až od první
   assert.equal(sum.overtime, 60);
   assert.equal(sum.missing, 4); // 24.–27.
 });
+
+import { effectiveStart, leaveForGoal } from '../js/calc.js';
+
+test('pravidlo směny 5:15–6:00 → 6:00', () => {
+  assert.equal(effectiveStart('05:50', S), '06:00');
+  assert.equal(effectiveStart('05:15', S), '06:00');
+  assert.equal(effectiveStart('05:10', S), '05:10');
+  assert.equal(effectiveStart('06:05', S), '06:05');
+  const c = computeDay('2026-11-30', { segments: [{ in: '05:50', out: '14:45' }] }, S);
+  assert.equal(c.start, '06:00');
+  assert.equal(c.rawStart, '05:50');
+  assert.equal(c.worked, 480);
+  // běžící den v 5:55 – zatím nic
+  assert.equal(computeDay('2026-11-30', { segments: [{ in: '05:50' }] }, S, toMin('05:55')).presence, 0);
+  // druhý úsek se nezaokrouhluje
+  assert.equal(computeDay('2026-11-30', { segments: [{ in: '05:50', out: '09:00' }, { in: '05:30', out: '05:40' }] }, { ...S, autoBreaks: false }).presence, 190);
+});
+
+test('kdy jít domů pro různé cíle', () => {
+  const day = { segments: [{ in: '05:50' }] };
+  const at = (h) => leaveForGoal('2026-11-30', day, S, toMin('05:55'), h * 60);
+  assert.equal(at(8), toMin('14:45'));
+  assert.equal(at(7.6), toMin('14:21'));
+  assert.equal(at(10), toMin('16:45'));
+  assert.equal(at(5), toMin('11:00')); // pod prahem bez přestávek
+  const day2 = { segments: [{ in: '07:00' }] };
+  assert.equal(leaveForGoal('2026-11-30', day2, S, toMin('12:00'), 9 * 60), toMin('16:45'));
+});

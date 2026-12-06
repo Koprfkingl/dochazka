@@ -11,6 +11,10 @@ export const DEFAULT_SETTINGS = {
   vacationDays: 30,       // nárok dovolené za rok
   startBalanceMin: 0,     // počáteční saldo přesčasů (minuty)
   startDate: null,        // od kdy se počítá saldo (YYYY-MM-DD), null = od prvního záznamu
+  // příchod v intervalu <from, to) se počítá jako začátek směny v `to`
+  shiftRules: [{ from: '05:15', to: '06:00' }],
+  leavePresets: [7.6, 8, 9, 10], // varianty „kdy jít domů“ (hodiny)
+  leaveCustomH: 8.5,
 };
 
 export const ABSENCE_TYPES = {
@@ -73,9 +77,37 @@ export function creditMin(day = {}, target) {
   }
 }
 
+/** Započítaný začátek směny podle pravidel (jen pro první příchod dne). */
+export function effectiveStart(inTime, settings = DEFAULT_SETTINGS) {
+  const t = toMin(inTime);
+  if (t == null) return inTime;
+  for (const r of settings.shiftRules || []) {
+    const a = toMin(r.from), b = toMin(r.to);
+    if (a == null || b == null) continue;
+    if (t >= a && t < b) return r.to;
+  }
+  return inTime;
+}
+
+/** Úseky dne s upraveným prvním příchodem. */
+export function effectiveSegments(segments = [], settings = DEFAULT_SETTINGS) {
+  if (!segments.length || !segments[0].in) return segments;
+  const first = { ...segments[0] };
+  const eff = effectiveStart(first.in, settings);
+  if (eff !== first.in) {
+    // odešel dřív, než směna začala → nulová doba
+    if (first.out && toMin(first.out) >= toMin(first.in) && toMin(first.out) < toMin(eff)) first.in = first.out;
+    else first.in = eff;
+  }
+  return [first, ...segments.slice(1)];
+}
+
 /** Kompletní výpočet dne. */
 export function computeDay(dateStr, day = {}, settings = DEFAULT_SETTINGS, nowMin = null) {
-  const presence = presenceMin(day.segments, nowMin);
+  const segs = effectiveSegments(day.segments, settings);
+  const startMin = segs[0]?.in ? toMin(segs[0].in) : null;
+  // běžící den před začátkem směny: zatím nula
+  const presence = presenceMin(segs, nowMin != null && startMin != null && nowMin < startMin && !segs[0].out ? startMin : nowMin);
   const breaks = breakMin(presence, day, settings);
   const worked = Math.max(0, presence - breaks);
   const target = targetMin(dateStr, settings);
@@ -83,17 +115,19 @@ export function computeDay(dateStr, day = {}, settings = DEFAULT_SETTINGS, nowMi
   const hasRecord = !!(day.segments?.length || day.absence);
   const overtime = hasRecord ? worked + credit - target : 0;
   const running = !!day.segments?.some((s) => s.in && !s.out);
-  return { presence, breaks, worked, target, credit, overtime, hasRecord, running };
+  const start = segs[0]?.in || null;
+  const rawStart = day.segments?.[0]?.in || null;
+  return { presence, breaks, worked, target, credit, overtime, hasRecord, running, start, rawStart };
 }
 
 /**
- * Odhad času odchodu (minuty od půlnoci), kdy bude splněn fond.
- * Vrací null, pokud den neběží.
+ * Kdy odejít, aby bylo odpracováno `goalMin` minut (vč. započtené absence).
+ * Vrací minuty od půlnoci, nebo null, pokud den neběží.
  */
-export function expectedLeaveMin(dateStr, day, settings, nowMin) {
+export function leaveForGoal(dateStr, day, settings, nowMin, goalMin) {
   const c = computeDay(dateStr, day, settings, nowMin);
   if (!c.running) return null;
-  const needWorked = Math.max(0, c.target - c.credit);
+  const needWorked = Math.max(0, goalMin - c.credit);
   let needPresence;
   if (day.breakMin != null && day.breakMin !== '') needPresence = needWorked + Number(day.breakMin);
   else if (!settings.autoBreaks || day.noBreaks) needPresence = needWorked;
@@ -103,7 +137,14 @@ export function expectedLeaveMin(dateStr, day, settings, nowMin) {
       ? needWorked
       : needWorked + totalBreakMin(settings);
   }
-  return nowMin + (needPresence - c.presence);
+  // čas se počítá nejdřív od začátku směny
+  const from = Math.max(nowMin, c.start ? toMin(c.start) : nowMin);
+  return from + (needPresence - c.presence);
+}
+
+/** Odhad času odchodu podle fondu dne. */
+export function expectedLeaveMin(dateStr, day, settings, nowMin) {
+  return leaveForGoal(dateStr, day, settings, nowMin, targetMin(dateStr, settings));
 }
 
 /** Souhrn za seznam dnů (pole datumů) */

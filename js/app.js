@@ -1,12 +1,12 @@
 import {
-  computeDay, expectedLeaveMin, balanceMin, summarize, vacationUsed, fmtHM, fmtDec, ABSENCE_TYPES, isWorkDay,
+  computeDay, expectedLeaveMin, leaveForGoal, balanceMin, summarize, vacationUsed, fmtHM, fmtDec, ABSENCE_TYPES, isWorkDay,
 } from './calc.js';
 import { ymd, parseYmd, hhmm, toMin, fromMin, daysInMonth, WEEKDAYS, WEEKDAYS_LONG, MONTHS } from './dates.js';
 import { holidayName } from './holidays.js';
 import { firstRecordDate } from './calc.js';
 import { state, save, getDay, setDay, exportJson, importJson } from './store.js';
 
-window.APP_VERSION = '1.1.0';
+window.APP_VERSION = '1.2.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +100,7 @@ function renderToday() {
       <button id="btn-edit-today">Upravit den</button>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="row"><span class="muted">Příchod</span><span>${first || '–'}</span></div>
+      <div class="row"><span class="muted">Příchod</span><span>${first || '–'}${c.start && c.start !== c.rawStart ? `<br><span class="small muted">počítá se od ${c.start}</span>` : ''}</span></div>
       ${(day.segments?.length || 0) > 1 ? `<div class="row"><span class="muted">Úseky</span><span class="small">${esc(segmentsText(day))}</span></div>` : ''}
       <div class="row"><span class="muted">Přestávky</span><span>${breakText}</span></div>
       ${day.absence ? `<div class="row"><span class="muted">Absence</span><span>${absencePill(day)}</span></div>` : ''}
@@ -111,12 +111,60 @@ function renderToday() {
         : `<div class="row"><span class="muted">Přesčas dnes</span><span class="${signClass(c.overtime)}">${c.hasRecord ? `${fmtHM(c.overtime, { sign: true })} · ${fmtDec(c.overtime, { sign: true })}` : '–'}</span></div>`}
       <div class="row"><span class="muted">Saldo přesčasů${open ? ' (bez dneška)' : ''}</span><span class="${signClass(bal)}">${fmtHM(bal, { sign: true })} · ${fmtDec(bal, { sign: true })}</span></div>
     </div>
+    ${open ? leaveCardHtml(t, day, nm) : ''}
   `;
 
   $('#btn-clock').onclick = clockToggle;
   $('#btn-absence').onclick = () => openDayEditor(t, { focusAbsence: true });
   $('#btn-edit-today').onclick = () => openDayEditor(t);
+  bindLeaveCard(t, day, nm);
   document.querySelectorAll('#view-today [data-edit]').forEach((el) => { el.onclick = () => openDayEditor(el.dataset.edit); });
+}
+
+// ---------- Kdy jít domů ----------
+
+const hDec = (h) => String(Math.round(h * 100) / 100).replace('.', ',');
+
+function leaveText(t, day, nm, goalH) {
+  const leave = leaveForGoal(t, day, state.settings, nm, Math.round(goalH * 60));
+  if (leave == null) return '–';
+  if (leave <= nm) return `splněno ✓ <span class="muted small">(${fromMin(leave)})</span>`;
+  return `<b>${fromMin(leave)}</b> <span class="muted small">za ${fmtHM(leave - nm)}</span>`;
+}
+
+function leaveCardHtml(t, day, nm) {
+  const s = state.settings;
+  const target = computeDay(t, day, s, nm).target / 60;
+  const presets = [...new Set([...(s.leavePresets || [])].map(Number).filter((h) => h > 0))].sort((a, b) => a - b);
+  return `
+    <h2>Kdy jít domů</h2>
+    <div class="card">
+      ${presets.map((h) => `
+        <div class="row"><span>${hDec(h)} h${Math.abs(h - target) < 0.001 ? ' <span class="pill">fond</span>' : ''}${h > 10 ? ' <span class="pill red">nad 10 h</span>' : ''}</span>
+          <span>${leaveText(t, day, nm, h)}</span></div>`).join('')}
+      <div class="row">
+        <span style="display:flex;align-items:center;gap:6px">
+          <input id="leave-h" type="number" inputmode="decimal" step="0.1" min="0" max="16" value="${s.leaveCustomH ?? ''}" style="width:84px;min-height:38px" aria-label="Vlastní počet hodin"> h
+        </span>
+        <span id="leave-out">${s.leaveCustomH ? leaveText(t, day, nm, Number(s.leaveCustomH)) : '–'}</span>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Včetně přestávek${state.settings.autoBreaks && !day.noBreaks ? ` (${totalBreakText()})` : ''}. ArbZG dovoluje nejvýš 10 h denně.</p>
+    </div>`;
+}
+
+function totalBreakText() {
+  const s = state.settings;
+  return `${s.breaks.join(' + ')} min nad ${hDec(s.breakThresholdH)} h`;
+}
+
+function bindLeaveCard(t, day, nm) {
+  const inp = $('#leave-h');
+  if (!inp) return;
+  inp.oninput = () => {
+    const h = Number(String(inp.value).replace(',', '.'));
+    $('#leave-out').innerHTML = h > 0 ? leaveText(t, day, nm, h) : '–';
+    if (h > 0) { state.settings.leaveCustomH = h; save(); }
+  };
 }
 
 function clockToggle() {
@@ -227,6 +275,7 @@ function openDayEditor(dateStr, { focusAbsence = false } = {}) {
     const d = collect();
     const c = computeDay(dateStr, d, state.settings, dateStr === todayStr() ? nowMin() : null);
     $('#preview', dlg).innerHTML = `
+      ${c.start && c.start !== c.rawStart ? `<div class="row"><span class="muted">Začátek směny</span><span>${c.start} (příchod ${c.rawStart})</span></div>` : ''}
       <div class="row"><span class="muted">Přítomnost</span><span>${fmtHM(c.presence)}</span></div>
       <div class="row"><span class="muted">Přestávky</span><span>${c.breaks} min</span></div>
       <div class="row"><span class="muted">Odpracováno</span><span>${fmtHM(c.worked)} · ${fmtDec(c.worked)} h</span></div>
@@ -357,7 +406,7 @@ function pickDate() {
 
 function exportCsv(y, m) {
   const t = todayStr();
-  const header = ['Datum', 'Den', 'Úseky', 'Přítomnost', 'Přestávky (min)', 'Odpracováno (h)', 'Odpracováno', 'Fond (h)', 'Absence', 'Započteno (h)', 'Přesčas (h)', 'Přesčas', 'Poznámka'];
+  const header = ['Datum', 'Den', 'Úseky', 'Začátek (počítaný)', 'Přítomnost', 'Přestávky (min)', 'Odpracováno (h)', 'Odpracováno', 'Fond (h)', 'Absence', 'Započteno (h)', 'Přesčas (h)', 'Přesčas', 'Poznámka'];
   const lines = [header];
   for (const d of monthDates(y, m)) {
     const day = state.days[d] || {};
@@ -367,6 +416,7 @@ function exportCsv(y, m) {
       `${dt.getDate()}.${dt.getMonth() + 1}.${dt.getFullYear()}`,
       WEEKDAYS[dt.getDay()],
       segmentsText(day),
+      c.start || '',
       c.presence ? fmtHM(c.presence) : '',
       c.breaks || '',
       c.worked ? fmtDec(c.worked) : '',
@@ -417,6 +467,16 @@ function renderSettings() {
       <p class="muted small" style="margin:0">U konkrétního dne jde přestávky vypnout nebo zadat ručně v „Upravit den“.</p>
     </div>
 
+    <h2>Směny a odchod</h2>
+    <div class="card">
+      <div class="muted small">Příchod v tomto rozmezí se počítá od začátku směny (jen první příchod dne).</div>
+      <div id="s-rules"></div>
+      <button type="button" class="link" id="s-rule-add">+ přidat pravidlo</button>
+      <label class="field"><span>Varianty „Kdy jít domů“ (hodiny, oddělit čárkou)</span>
+        <input id="s-presets" type="text" inputmode="decimal" value="${(s.leavePresets || []).map(hDec).join('; ')}"></label>
+      <p class="muted small" style="margin:0">Desetinná čísla piš s čárkou, varianty odděl středníkem: 7,6; 8; 9; 10</p>
+    </div>
+
     <h2>Přesčasy a dovolená</h2>
     <div class="card">
       <label class="field"><span>Počáteční saldo přesčasů (hodin, může být záporné)</span>
@@ -460,6 +520,37 @@ function renderSettings() {
   bind('#s-bal', () => { s.startBalanceMin = Math.round((num('#s-bal') || 0) * 60); });
   bind('#s-start', () => { s.startDate = $('#s-start').value || null; });
   bind('#s-vac', () => { const v = num('#s-vac'); if (v >= 0) s.vacationDays = v; });
+  bind('#s-presets', () => {
+    const arr = $('#s-presets').value.split(/[;\s]+/).map((x) => Number(x.replace(',', '.'))).filter((n) => n > 0 && n <= 16);
+    s.leavePresets = [...new Set(arr)].sort((a, b) => a - b);
+    $('#s-presets').value = s.leavePresets.map(hDec).join('; ');
+  });
+  const renderRules = () => {
+    $('#s-rules').innerHTML = (s.shiftRules || []).map((r, i) => `
+      <div class="seg" style="grid-template-columns:1fr auto 1fr 44px;margin-top:8px">
+        <input type="time" data-r="${i}" data-k="from" value="${r.from}" aria-label="Příchod od">
+        <span class="muted small">až</span>
+        <input type="time" data-r="${i}" data-k="to" value="${r.to}" aria-label="Začátek směny">
+        <button type="button" data-rdel="${i}" aria-label="Odebrat pravidlo">✕</button>
+      </div>
+      <div class="muted small">příchod ${r.from}–${r.to} → počítá se od ${r.to}</div>`).join('') || '<p class="muted small">Žádná pravidla.</p>';
+    $('#s-rules').querySelectorAll('input').forEach((inp) => {
+      inp.onchange = () => {
+        if (!inp.value) return;
+        s.shiftRules[inp.dataset.r][inp.dataset.k] = inp.value;
+        save(); renderRules(); toast('Uloženo');
+      };
+    });
+    $('#s-rules').querySelectorAll('[data-rdel]').forEach((b) => {
+      b.onclick = () => { s.shiftRules.splice(Number(b.dataset.rdel), 1); save(); renderRules(); toast('Uloženo'); };
+    });
+  };
+  renderRules();
+  $('#s-rule-add').onclick = () => {
+    s.shiftRules = s.shiftRules || [];
+    s.shiftRules.push({ from: '13:15', to: '14:00' });
+    save(); renderRules();
+  };
 
   $('#backup').onclick = () => download(`dochazka-zaloha-${todayStr()}.json`, exportJson(), 'application/json');
   $('#restore').onclick = () => $('#restore-file').click();
@@ -496,7 +587,7 @@ function show(view) {
 document.querySelectorAll('nav.tabs button').forEach((b) => { b.onclick = () => show(b.dataset.view); });
 
 // obnovovat běžící čas
-setInterval(() => { if (currentView === 'today' && !$('#dlg').open) renderToday(); }, 30000);
+setInterval(() => { if (currentView === 'today' && !$('#dlg').open && document.activeElement?.id !== 'leave-h') renderToday(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#dlg').open && currentView !== 'ride') render(); });
 
 show('today');
