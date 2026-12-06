@@ -117,3 +117,17 @@ test('kdy jít domů pro různé cíle', () => {
   const day2 = { segments: [{ in: '07:00' }] };
   assert.equal(leaveForGoal('2026-11-30', day2, S, toMin('12:00'), 9 * 60), toMin('16:45'));
 });
+
+import { parsePlan, workedIfLeaveAt } from '../js/calc.js';
+
+test('denní plán', () => {
+  assert.deepEqual(parsePlan('10'), { hours: 10 });
+  assert.deepEqual(parsePlan('7,6'), { hours: 7.6 });
+  assert.deepEqual(parsePlan('12:00'), { leave: '12:00' });
+  assert.equal(parsePlan(''), null);
+  // pátek 6:00–12:00 = 6 h bez přestávek
+  const fri = workedIfLeaveAt('2026-12-04', { segments: [{ in: '05:50' }] }, S, toMin('12:00'));
+  assert.equal(fri.worked, 360);
+  assert.equal(fri.overtime, -120);
+  assert.equal(leaveForGoal('2026-12-07', { segments: [{ in: '06:00' }] }, S, toMin('06:01'), 600), toMin('16:45'));
+});

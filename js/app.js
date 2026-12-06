@@ -1,12 +1,12 @@
 import {
-  computeDay, expectedLeaveMin, leaveForGoal, balanceMin, summarize, vacationUsed, fmtHM, fmtDec, ABSENCE_TYPES, isWorkDay,
+  computeDay, expectedLeaveMin, leaveForGoal, parsePlan, workedIfLeaveAt, balanceMin, summarize, vacationUsed, fmtHM, fmtDec, ABSENCE_TYPES, isWorkDay,
 } from './calc.js';
 import { ymd, parseYmd, hhmm, toMin, fromMin, daysInMonth, WEEKDAYS, WEEKDAYS_LONG, MONTHS } from './dates.js';
 import { holidayName } from './holidays.js';
 import { firstRecordDate } from './calc.js';
 import { state, save, getDay, setDay, exportJson, importJson } from './store.js';
 
-window.APP_VERSION = '1.2.0';
+window.APP_VERSION = '1.3.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,9 +136,20 @@ function leaveCardHtml(t, day, nm) {
   const s = state.settings;
   const target = computeDay(t, day, s, nm).target / 60;
   const presets = [...new Set([...(s.leavePresets || [])].map(Number).filter((h) => h > 0))].sort((a, b) => a - b);
+  const wd = parseYmd(t).getDay();
+  const plan = parsePlan(s.dayPlan?.[wd]);
+  let planRow = '';
+  if (plan?.hours) {
+    planRow = `<div class="row plan"><span>Plán · ${WEEKDAYS[wd]} ${hDec(plan.hours)} h</span><span>${leaveText(t, day, nm, plan.hours)}</span></div>`;
+  } else if (plan?.leave) {
+    const r = workedIfLeaveAt(t, day, s, toMin(plan.leave));
+    planRow = `<div class="row plan"><span>Plán · ${WEEKDAYS[wd]} odchod ${plan.leave}</span>
+      <span><b>${fmtHM(r.worked)}</b> <span class="muted small">${fmtDec(r.worked)} h · přesčas <span class="${signClass(r.overtime)}">${fmtHM(r.overtime, { sign: true })}</span></span></span></div>`;
+  }
   return `
     <h2>Kdy jít domů</h2>
     <div class="card">
+      ${planRow}
       ${presets.map((h) => `
         <div class="row"><span>${hDec(h)} h${Math.abs(h - target) < 0.001 ? ' <span class="pill">fond</span>' : ''}${h > 10 ? ' <span class="pill red">nad 10 h</span>' : ''}</span>
           <span>${leaveText(t, day, nm, h)}</span></div>`).join('')}
@@ -467,6 +478,15 @@ function renderSettings() {
       <p class="muted small" style="margin:0">U konkrétního dne jde přestávky vypnout nebo zadat ručně v „Upravit den“.</p>
     </div>
 
+    <h2>Můj plán</h2>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">Pro každý den počet hodin (např. 10) nebo čas odchodu (např. 12:00). Prázdné = bez plánu.</p>
+      <div class="grid2">
+        ${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="field" style="margin:4px 0"><span>${WEEKDAYS[d]}</span>
+          <input data-plan="${d}" type="text" inputmode="text" value="${esc(s.dayPlan?.[d] ?? '')}" placeholder="–"></label>`).join('')}
+      </div>
+    </div>
+
     <h2>Směny a odchod</h2>
     <div class="card">
       <div class="muted small">Příchod v tomto rozmezí se počítá od začátku směny (jen první příchod dne).</div>
@@ -524,6 +544,17 @@ function renderSettings() {
     const arr = $('#s-presets').value.split(/[;\s]+/).map((x) => Number(x.replace(',', '.'))).filter((n) => n > 0 && n <= 16);
     s.leavePresets = [...new Set(arr)].sort((a, b) => a - b);
     $('#s-presets').value = s.leavePresets.map(hDec).join('; ');
+  });
+  document.querySelectorAll('#view-settings [data-plan]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const v = inp.value.trim();
+      const p = parsePlan(v);
+      if (v && !p) { alert('Zadej počet hodin (např. 10 nebo 7,6) nebo čas odchodu (např. 12:00).'); return; }
+      s.dayPlan = { ...(s.dayPlan || {}) };
+      if (p) s.dayPlan[inp.dataset.plan] = p.leave || hDec(p.hours); else delete s.dayPlan[inp.dataset.plan];
+      inp.value = s.dayPlan[inp.dataset.plan] || '';
+      save(); toast('Uloženo');
+    });
   });
   const renderRules = () => {
     $('#s-rules').innerHTML = (s.shiftRules || []).map((r, i) => `

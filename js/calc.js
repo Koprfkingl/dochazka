@@ -15,7 +15,20 @@ export const DEFAULT_SETTINGS = {
   shiftRules: [{ from: '05:15', to: '06:00' }],
   leavePresets: [7.6, 8, 9, 10], // varianty „kdy jít domů“ (hodiny)
   leaveCustomH: 8.5,
+  // osobní plán podle dne v týdnu (0 = neděle): '10' = hodin, '12:00' = odchod v daný čas
+  dayPlan: { 1: '10', 2: '10', 3: '10', 4: '10', 5: '12:00' },
 };
+
+/** Rozparsuje položku plánu: { hours } nebo { leave } nebo null. */
+export function parsePlan(v) {
+  if (v == null) return null;
+  const t = String(v).trim();
+  if (!t) return null;
+  const m = t.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (t.includes(':') && m) return { leave: `${m[1].padStart(2, '0')}:${m[2]}` };
+  const h = Number(t.replace(',', '.'));
+  return h > 0 && h <= 16 ? { hours: h } : null;
+}
 
 export const ABSENCE_TYPES = {
   vacation:      { label: 'Dovolená',          credit: 'full', vacation: 1 },
@@ -140,6 +153,12 @@ export function leaveForGoal(dateStr, day, settings, nowMin, goalMin) {
   // čas se počítá nejdřív od začátku směny
   const from = Math.max(nowMin, c.start ? toMin(c.start) : nowMin);
   return from + (needPresence - c.presence);
+}
+
+/** Kolik bude odpracováno (vč. absence), když odejdu v `leaveMin`. */
+export function workedIfLeaveAt(dateStr, day, settings, leaveMin) {
+  const c = computeDay(dateStr, day, settings, leaveMin);
+  return { worked: c.worked + c.credit, overtime: c.worked + c.credit - c.target };
 }
 
 /** Odhad času odchodu podle fondu dne. */

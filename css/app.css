@@ -137,3 +137,5 @@ button.mini { min-height: 32px; padding: 4px 10px; font-size: 13px; margin-left:
 .passlist .check { border-bottom: 1px solid var(--line); }
 .passlist .check:last-child { border-bottom: none; }
 fieldset[disabled] { opacity: .7; }
+
+.row.plan { background: var(--accent-bg); margin: -4px -8px 4px; padding: 10px 8px; border-radius: 8px; border-bottom: none; }
