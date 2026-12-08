@@ -128,6 +128,20 @@ begin
   return new;
 end $$;
 
+-- účty vytvořené ještě před spuštěním tohoto skriptu: doplnit záznam v people
+-- (nejstarší účet se stane správcem, pokud správce ještě není)
+insert into public.people (user_id, name, email, status)
+select u.id,
+       coalesce(nullif(trim(u.raw_user_meta_data->>'name'), ''), split_part(u.email, '@', 1)),
+       lower(u.email),
+       case when not exists (select 1 from public.people where status = 'admin')
+             and u.id = (select id from auth.users order by created_at limit 1)
+            then 'admin' else 'pending' end
+  from auth.users u
+ where not exists (select 1 from public.people p where p.user_id = u.id)
+   and not exists (select 1 from public.people p where lower(p.email) = lower(u.email))
+ order by u.created_at;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users

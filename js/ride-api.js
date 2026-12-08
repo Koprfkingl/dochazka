@@ -69,7 +69,7 @@ export async function signUp(email, password, name) {
   const data = check(await c.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
-    options: { data: { name: name.trim() } },
+    options: { data: { name: name.trim() }, emailRedirectTo: location.href.split('#')[0] },
   }));
   return { user: data.user, needsConfirm: !data.session };
 }
